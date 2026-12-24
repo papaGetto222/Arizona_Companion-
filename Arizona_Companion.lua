@@ -1,7 +1,9 @@
 	script_name("Arizona Companion")
 script_authors("papa_Getto")
 script_description("Helper for Farm & Mine Resources")
-script_version("1.5")
+script_version("1.6")
+local SCRIPT_GITHUB_REPO = "https://github.com/papaGetto222/Arizona_Companion-"
+local SCRIPT_GITHUB_RAW = "https://raw.githubusercontent.com/papaGetto222/Arizona_Companion-/refs/heads/main"
 script_properties("work-in-progress")
 setver = 1
 local RESOURCE_VERSION = "3.0.0" 
@@ -8831,6 +8833,13 @@ function downloadChangelog()
                     local okJ, parsedJ = pcall(decodeJson, converted)
                     changelogData = (okJ and type(parsedJ) == "table") and parsedJ or nil
                     if changelogData then
+                        changelogData[scr.version] = changelogData[scr.version] or {
+                            "Добавлена установка обновлений из GitHub прямо из меню скрипта.",
+                            "В разделе «О скрипте» размещена ссылка на репозиторий papaGetto222/Arizona_Companion-.",
+                            "Убраны настройки Telegram и участия в рейтинге.",
+                        }
+                    end
+                    if changelogData then
                         if not changelogMessageShown then
                             changelogMessageShown = true
                             sampAddChatMessage(SCRIPT_PREFIX .. "Список изменений успешно загружен!", SCRIPT_COLOR)
@@ -14066,83 +14075,6 @@ function rhSetPageSound()
         shell32.ShellExecuteA(nil, "open", soundsDir, nil, nil, 1)
     end
 end
-function rhSetPageTelegram()
-    if rhSetToggle("tgEnabled", fa.ICON_PAPER_PLANE, u8("Telegram-уведомления"), u8("Главный переключатель отправки в Telegram"), tgConfig.enabled or false) then
-        tgConfig.enabled = not tgConfig.enabled
-        saveTgConfig(); needSave = true
-    end
-    rhSetCaption(u8("Подключение бота"))
-    local ready = ((tgConfig.botToken or "") ~= "") and ((tgConfig.chatId or "") ~= "")
-    local h = 168
-    local pos, w, pal = rhSetCardBegin("tgConn", h, fa.ICON_COG, u8("Бот и чат"), u8("Токен и Chat ID сохраняются автоматически"),
-        ready and u8("Готово") or u8("Не настроено"), ready and 0xFF50DC78 or 0xFF32BEFF)
-    local dl = imgui.GetWindowDrawList()
-    dl:AddText(imgui.ImVec2(pos.x + 16, pos.y + 60), pal.sub, u8("Токен бота (получить у @BotFather, команда /newbot)"))
-    imgui.SetCursorScreenPos(imgui.ImVec2(pos.x + 16, pos.y + 78))
-    imgui.PushItemWidth(w - 32)
-    if imgui.InputText("##tg_token", tgTokenInput) then
-        tgConfig.botToken = u8:decode(tgTokenInput.v)
-        saveTgConfig()
-    end
-    imgui.PopItemWidth()
-    dl:AddText(imgui.ImVec2(pos.x + 16, pos.y + 112), pal.sub, u8("Chat ID (получить у @chatIDrobot)"))
-    imgui.SetCursorScreenPos(imgui.ImVec2(pos.x + 16, pos.y + 130))
-    imgui.PushItemWidth(w - 32)
-    if imgui.InputText("##tg_chatid", tgChatIdInput) then
-        tgConfig.chatId = u8:decode(tgChatIdInput.v)
-        saveTgConfig()
-    end
-    imgui.PopItemWidth()
-    rhSetCardEnd(pos, w, h)
-    if rhSetToggle("tgReserve", fa.ICON_REFRESH, u8("Резервный сервер (для России)"), u8("Включите, если Telegram заблокирован в регионе"), tgConfig.useReserveServer or false,
-        u8("Включите если Telegram заблокирован в вашем регионе")) then
-        tgConfig.useReserveServer = not tgConfig.useReserveServer
-        saveTgConfig(); needSave = true
-    end
-    rhSetCaption(u8("Что присылать"))
-    local list = {
-        {"tgDaily", fa.ICON_CALENDAR, "Ежедневный отчёт", "За прошедший игровой день", "dailyReportEnabled",
-            "Отправляет отчёт за прошедший игровой день, на следующий день когда вы зайдете первый раз в игру"},
-        {"tgWeekly", fa.ICON_CALENDAR, "Еженедельный отчёт", "За прошедшую игровую неделю", "weeklyReportEnabled",
-            "Отправляет отчёт за прошедшую игровую неделю, в понедельник когда вызайдете первый раз в игру"},
-        {"tgPayday", fa.ICON_USD, "Уведомления о пейдее", "Зарплата, депозит, аксессуары, AZ и общий доход", "paydayEnabled",
-            "Отправляет статистику пейдея в Telegram: зарплата, депозит, аксессуары, AZ и общий доход"},
-        {"tgMarket", fa.ICON_SHOPPING_CART, "Уведомления об аренде", "Аренда в Item Market", "itemMarketEnabled", nil},
-        {"tgShard", fa.ICON_STAR, "Выпадение осколков", "Осколки тайников и NFT", "shardEnabled",
-            "Отправляет уведомление в Telegram при выпадении осколков тайников и NFT"},
-    }
-    for _, it in ipairs(list) do
-        if rhSetToggle(it[1], it[2], u8(it[3]), u8(it[4]), tgConfig[it[5]] or false, it[6] and u8(it[6]) or nil) then
-            tgConfig[it[5]] = not tgConfig[it[5]]
-            saveTgConfig(); needSave = true
-        end
-    end
-    imgui.Dummy(imgui.ImVec2(1, 4))
-    local b = rhSetBtnRow("tgBtns", {
-        {fa.ICON_TELEVISION, u8("Видео-обучение")},
-        {fa.ICON_CHECK, u8("Проверить подключение")},
-    })
-    if b == 1 then
-        shell32.ShellExecuteA(nil, "open", "https://youtu.be/WdWKGkxLNdU", nil, nil, 0)
-    elseif b == 2 then
-        if tgConfig.botToken ~= "" and tgConfig.chatId ~= "" then
-            local now = os.time() + 10800
-            local timeStr = string.format("%02d:%02d", math.floor((now % 86400) / 3600), math.floor((now % 3600) / 60))
-            local dateStr = getGameDate()
-            local msg = string.format(
-                "<b>ResHelper подключен!</b>\n" ..
-                "Уведомления в тг включены.\n" ..
-                "Время: %s (МСК)\n" ..
-                "Дата: %s",
-                timeStr, dateStr
-            )
-            queueTelegramMessage(msg)
-            sampAddChatMessage(SCRIPT_PREFIX .. "Тестовое сообщение отправлено в Telegram!", SCRIPT_COLOR)
-        else
-            sampAddChatMessage(SCRIPT_PREFIX .. "Укажите токен и Chat ID!", SCRIPT_COLOR)
-        end
-    end
-end
 function rhSetPageOverlay()
     rhSetCaption(u8("Отображение"))
     if not settings.regularmineEnabled then
@@ -14247,14 +14179,7 @@ function rhSetPageData()
         settings.cryptoAutoScanEnabled = cb_cryptoAutoScan.v
         saveConfig(); needSave = true
     end
-    rhSetCaption(u8("Рейтинг (лидерборд)"))
-    local blocked = (useCustomFarmPrices or useCustomMinePrices or useCustomSawmillPrices) and true or false
-    local lbOn = (not blocked) and (getLbEnabled() and true or false) or false
-    local tip = blocked and u8("Отключите собственные цены на всех работах чтобы участвовать в рейтинге") or nil
-    local desc = blocked and u8("Недоступно: включены собственные цены") or u8("Ваш результат попадёт в общий рейтинг")
-    if rhSetToggle("lbEnabled", fa.ICON_TROPHY, u8("Участвовать в рейтинге"), desc, lbOn, tip, blocked) then
-        saveLbConfig("", not lbOn)
-    end
+
     local okId, pid = sampGetPlayerIdByCharHandle(PLAYER_PED)
     local serverNick = (okId and sampGetPlayerNickname(pid)) or ""
     local serverDisplay = getCurrentServer() or ""
@@ -14300,15 +14225,14 @@ function drawSettingsTab()
     if not rhSetSnd then rhSetSnd = {} end
     rhSetHero()
     local w = imgui.GetWindowWidth() - 25
-    local names = {u8("Вид"), u8("Звук и чат"), u8("Telegram"), u8("Оверлей"), u8("Данные")}
-    local icons = {fa.ICON_DESKTOP, fa.ICON_MUSIC, fa.ICON_PAPER_PLANE, fa.ICON_PAINT_BRUSH, fa.ICON_MONEY}
+    local names = {u8("Вид"), u8("Звук и чат"), u8("Оверлей"), u8("Данные")}
+    local icons = {fa.ICON_DESKTOP, fa.ICON_MUSIC, fa.ICON_PAINT_BRUSH, fa.ICON_MONEY}
     local c = SegmentedTabs("settings_pages", names, settingsPage, nil, (w >= 560) and icons or nil)
     if c then settingsPage = c end
     imgui.Dummy(imgui.ImVec2(1, 2))
     if settingsPage == 0 then rhSetPageLook()
     elseif settingsPage == 1 then rhSetPageSound()
-    elseif settingsPage == 2 then rhSetPageTelegram()
-    elseif settingsPage == 3 then rhSetPageOverlay()
+    elseif settingsPage == 2 then rhSetPageOverlay()
     else rhSetPageData() end
     imgui.Dummy(imgui.ImVec2(1, 8))
 end
@@ -20975,20 +20899,27 @@ function ABOUT.versions()
     end
     return ABOUT.list
 end
-function ABOUT.linkList()
-    if not ABOUT.L then
-        ABOUT.L = {
-            {icon = fa.ICON_PAPER_PLANE, title = "Telegram", desc = u8("Связь и идеи"), col = 0xFFEEAB2A,
-             url = "https://t.me/RyderNakata", tip = u8("Связь в случае возникновения проблем или для предложений.")},
-            {icon = fa.ICON_COMMENT, title = "VK", desc = u8("Запасная связь"), col = 0xFFA3754C,
-             url = "https://vk.com/ryder.nakata", tip = u8("Альтернативная связь в случае возникновения проблем или для предложений.")},
-            {icon = fa.ICON_COMMENT, title = "BlastHack", desc = u8("Тема со всем функционалом"), col = 0xFF4D8CFF,
-             url = "https://www.blast.hk/threads/254420/post-1678762", tip = u8("Основная тема со всем функционалом. Буду рад лайку и коменту в теме для продвижения.")},
-            {icon = fa.ICON_COMMENT, title = "GitHub", desc = u8("Файлы и версии"), col = 0xFFE6E6E6,
-             url = "https://github.com/Ryder8471/ArzResHelper", tip = u8("Основные файлы и все новые версии.")},
-        }
+function ABOUT.repoCard(dl, x, y, w)
+    local P, C = imgui.ImVec2, PD.C
+    local bg, brd, acc = homeCardColors()
+    local h = 74
+    local clickW = w - 212
+    local clicked, a, hov = ABOUT.hit("##about_github_link", x, y, clickW, h)
+    rhCardBox(dl, x, y, w, h, rhLerpColor(bg, 0xFFFFFFFF, 0.04 * a), rhLerpColor(brd, acc, 0.6 * a), 12)
+    rhIconBadge(dl, x + 34, y + h / 2, 18, fa.ICON_COMMENT, acc, bg, a)
+    dl:AddText(P(x + 64, y + 15), 0xFFFFFFFF, u8("GitHub репозиторий"))
+    dl:AddText(P(x + 64, y + 40), C.mute, u8("papaGetto222/Arizona_Companion-"))
+    if hov then ABOUT.tip(u8("Открыть исходный код и новые версии")) end
+    if clicked then ABOUT.url(SCRIPT_GITHUB_REPO) end
+    local hasUpdate = newversion ~= "" and ABOUT.verCmp(newversion, scr.version)
+    local checking = ABOUT.checking == true
+    local label = hasUpdate and u8("Обновить до v" .. newversion) or (checking and u8("Проверяю...") or u8("Проверить"))
+    local icon = hasUpdate and fa.ICON_DOWNLOAD or fa.ICON_REFRESH
+    if WK.button(dl, "##about_github_update", x + w - 196, y + 18, 180, 38, label, icon, hasUpdate and C.gold or acc, true, checking and not hasUpdate) then
+        if hasUpdate then updateScript()
+        else ABOUT.checkAt = os.clock(); updateCheck() end
     end
-    return ABOUT.L
+    return h
 end
 function ABOUT.hero(dl, x, y, w)
     local P, C = imgui.ImVec2, PD.C
@@ -21053,29 +20984,6 @@ function ABOUT.dev(dl, x, y, w)
     dl:AddText(P(tx, y + 15), 0xFFFFFFFF, u8("papa_Getto"))
     dl:AddText(P(tx, y + 41), C.mute, u8("Разработчик скрипта"))
     return h
-end
-function ABOUT.links(dl, x, y, w)
-    local P, C = imgui.ImVec2, PD.C
-    local bg, brd = homeCardColors()
-    local L = ABOUT.linkList()
-    local cols = (w >= 640) and 4 or 2
-    local gap, th = 10, 66
-    local tw = (w - gap * (cols - 1)) / cols
-    local rows = math.ceil(#L / cols)
-    for i, it in ipairs(L) do
-        local cx = x + ((i - 1) % cols) * (tw + gap)
-        local cy = y + math.floor((i - 1) / cols) * (th + gap)
-        local clicked, a, hov = ABOUT.hit("##about_link" .. i, cx, cy, tw, th)
-        rhCardBox(dl, cx, cy, tw, th, rhLerpColor(bg, 0xFFFFFFFF, 0.04 * a), rhLerpColor(brd, it.col, 0.7 * a), 12)
-        rhIconBadge(dl, cx + 30, cy + th / 2, 16, it.icon, it.col, bg, a)
-        dl:PushClipRect(P(cx + 54, cy), P(cx + tw - 8, cy + th), true)
-        dl:AddText(P(cx + 54, cy + th / 2 - 18), 0xFFFFFFFF, it.title)
-        dl:AddText(P(cx + 54, cy + th / 2 + 2), C.mute, it.desc)
-        dl:PopClipRect()
-        if hov then ABOUT.tip(it.tip) end
-        if clicked then ABOUT.url(it.url) end
-    end
-    return rows * th + (rows - 1) * gap
 end
 function ABOUT.changelog(dl, x, y, w)
     local P, C = imgui.ImVec2, PD.C
@@ -21196,7 +21104,8 @@ function drawAboutTab()
     imgui.Dummy(imgui.ImVec2(1, 2))
     local pos = imgui.GetCursorScreenPos()
     local x, cy = pos.x, pos.y
-    cy = cy + ABOUT.dev(dl, x, cy, w) + 16
+    cy = cy + ABOUT.dev(dl, x, cy, w) + 12
+    cy = cy + ABOUT.repoCard(dl, x, cy, w) + 12
     cy = cy + ABOUT.changelog(dl, x, cy, w)
     imgui.SetCursorScreenPos(imgui.ImVec2(x, cy))
     imgui.Dummy(imgui.ImVec2(w, 10))
@@ -26815,7 +26724,7 @@ function LBX.draw()
             ly = ly + 18
         end
         if WK.button(dl, "##lbx_open_settings", x + (w - 240) / 2, y + eh - 56, 240, 40, S.offBtn, fa.ICON_COG, ACC, true, false) then
-            settingsPage = 4
+            settingsPage = 3
             currentTab = 10
         end
         finish(y + eh + 8)
@@ -28840,15 +28749,27 @@ function imgui.OnDrawFrame()
     drawDevImportantPopup()
     drawNotificationHistoryPopup()
 end
+function rhExtractScriptVersion(source)
+    if type(source) ~= "string" then return nil end
+    return source:match('script_version%s*%(%s*"([^"]+)"%s*%)')
+        or source:match("script_version%s*%(%s*'([^']+)'%s*%)")
+end
 function updateScript()
-    sampAddChatMessage(SCRIPT_PREFIX .. "Скачиваю обновление...", SCRIPT_COLOR)
-    local dir = getWorkingDirectory() .. "/Arizona_Companion.lua"
-    local url = "https://raw.githubusercontent.com/Ryder8471/ArzResHelper/main/%23ArzResHelper.lua?t=" .. os.time()
-    
-    local asyncReq = effil.thread(function(u, d)
+    sampAddChatMessage(SCRIPT_PREFIX .. "Скачиваю обновление из GitHub...", SCRIPT_COLOR)
+    local currentFile = (script and script.this and script.this.filename) or "Arizona_Companion.lua"
+    currentFile = tostring(currentFile):gsub("^.*[\\/]", "")
+    local dir = getWorkingDirectory() .. "/" .. currentFile
+    local url = SCRIPT_GITHUB_RAW .. "/Arizona_Companion.lua?t=" .. os.time()
+    local expected = newversion or ""
+    local asyncReq = effil.thread(function(u, d, expectedVersion)
         local req = require("requests")
         local ok, result = pcall(req.get, u)
         if ok and result and result.text then
+            local remoteVersion = result.text:match('script_version%s*%(%s*"([^"]+)"%s*%)')
+                or result.text:match("script_version%s*%(%s*'([^']+)'%s*%)")
+            if not remoteVersion or (expectedVersion ~= "" and remoteVersion ~= expectedVersion) then
+                return "version-mismatch"
+            end
             local cleaned = result.text:gsub("\r\n\r\n", "\n"):gsub("\r\n", "\n"):gsub("\r", "\n")
             cleaned = cleaned:gsub("\n\n\n+", "\n\n")
             local file = io.open(d, "w")
@@ -28859,22 +28780,23 @@ function updateScript()
             end
         end
         return false
-    end)(url, dir)
-    
+    end)(url, dir, expected)
     lua_thread.create(function()
         local startTime = os.time()
         while true do
             local status = asyncReq:status()
             if status == "completed" then
-                local success = asyncReq:get()
-                if success then
+                local result = asyncReq:get()
+                if result == true then
                     if doesFileExist(changelogPath) then os.remove(changelogPath) end
                     sampAddChatMessage(SCRIPT_PREFIX .. "Обновление скачано! Перезагружаю скрипт...", SCRIPT_COLOR)
                     wait(500)
                     showCursor(false)
                     scr:reload()
+                elseif result == "version-mismatch" then
+                    sampAddChatMessage(SCRIPT_PREFIX .. "Версия файла на GitHub изменилась. Проверь обновления ещё раз.", SCRIPT_COLOR)
                 else
-                    sampAddChatMessage(SCRIPT_PREFIX .. "Ошибка при скачивании обновления.", SCRIPT_COLOR)
+                    sampAddChatMessage(SCRIPT_PREFIX .. "Не удалось скачать обновление с GitHub.", SCRIPT_COLOR)
                 end
                 return
             elseif status == "canceled" or (os.time() - startTime > 30) then
@@ -28990,37 +28912,60 @@ function checkAndInstallResources()
     end)
 end
 function updateCheck()
-    local url = "https://raw.githubusercontent.com/Ryder8471/ArzResHelper/refs/heads/main/info.upd?t=" .. os.time()
-    
-    local asyncReq = effil.thread(function(u)
+    ABOUT.checking = true
+    local stamp = os.time()
+    local metaUrl = SCRIPT_GITHUB_RAW .. "/info.upd?t=" .. stamp
+    local sourceUrl = SCRIPT_GITHUB_RAW .. "/Arizona_Companion.lua?t=" .. stamp
+    local asyncReq = effil.thread(function(meta, source)
         local req = require("requests")
-        local ok, result = pcall(req.get, u)
-        if ok and result then
-            return result.text
+        local function getText(url)
+            local ok, result = pcall(req.get, url)
+            if ok and result then return result.text end
+            return nil
         end
-        return nil
-    end)(url)
-    
+        local text = getText(meta)
+        local version = text and text:match('"version"%s*:%s*"([^"]+)"') or nil
+        local releaseDate = text and text:match('"release_date"%s*:%s*"([^"]+)"') or ""
+        if not version then
+            text = getText(source)
+            if text then
+                version = text:match('script_version%s*%(%s*"([^"]+)"%s*%)')
+                    or text:match("script_version%s*%(%s*'([^']+)'%s*%)")
+            end
+            releaseDate = ""
+        end
+        if not version then return nil end
+        return version .. "\n" .. releaseDate
+    end)(metaUrl, sourceUrl)
     lua_thread.create(function()
         local startTime = os.time()
         while true do
             local status, err = asyncReq:status()
             if status == "completed" then
+                ABOUT.checking = false
                 local text = asyncReq:get()
-                if text then
-                    local upd = decodeJson(text)
-                    if upd and upd.version then
-                        newversion = upd.version; newdate = upd.release_date
-                        if upd.version ~= scr.version then
-                            sampAddChatMessage(SCRIPT_PREFIX .."Доступна версия v"..newversion.."!", SCRIPT_COLOR)
-                            sampAddChatMessage(SCRIPT_PREFIX .."Откройте /rh -> О скрипте -> Обновить до v"..newversion, SCRIPT_COLOR)
-                        else
-                            sampAddChatMessage(SCRIPT_PREFIX .."У вас актуальная версия v"..scr.version, SCRIPT_COLOR)
-                        end
+                local remoteVersion, remoteDate
+                if type(text) == "string" then
+                    remoteVersion, remoteDate = text:match("^([^\r\n]+)\r?\n([^\r\n]*)")
+                end
+                if remoteVersion and remoteVersion ~= "" then
+                    newversion = remoteVersion
+                    newdate = remoteDate or ""
+                    if ABOUT.verCmp(remoteVersion, scr.version) then
+                        sampAddChatMessage(SCRIPT_PREFIX .. "Доступна версия v" .. newversion .. " из GitHub!", SCRIPT_COLOR)
+                        sampAddChatMessage(SCRIPT_PREFIX .. "Откройте /rh -> О скрипте -> Обновить до v" .. newversion, SCRIPT_COLOR)
+                    elseif remoteVersion == scr.version then
+                        sampAddChatMessage(SCRIPT_PREFIX .. "У вас актуальная версия v" .. scr.version, SCRIPT_COLOR)
+                    else
+                        sampAddChatMessage(SCRIPT_PREFIX .. "На GitHub пока лежит v" .. remoteVersion .. "; установлена более новая v" .. scr.version .. ".", SCRIPT_COLOR)
                     end
+                else
+                    newversion = ""
+                    sampAddChatMessage(SCRIPT_PREFIX .. "Не удалось прочитать версию из GitHub.", SCRIPT_COLOR)
                 end
                 return
-            elseif status == "canceled" or (os.time() - startTime > 10) then
+            elseif status == "canceled" or (os.time() - startTime > 25) then
+                ABOUT.checking = false
                 return
             end
             wait(0)
