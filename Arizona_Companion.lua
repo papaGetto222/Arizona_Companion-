@@ -20954,25 +20954,39 @@ end
 function ABOUT.dev(dl, x, y, w)
     local P, C = imgui.ImVec2, PD.C
     local bg, brd, acc = homeCardColors()
-    local h = 88
+    local h = 92
     rhCardBox(dl, x, y, w, h, bg, brd, 12)
-    rhIconBadge(dl, x + 38, y + h / 2, 21, fa.ICON_USER, acc, bg, 0)
+    rhIconBadge(dl, x + 38, y + 34, 21, fa.ICON_USER, acc, bg, 0)
     local tx = x + 76
-    dl:AddText(P(tx, y + 10), 0xFFFFFFFF, u8("papa_Getto"))
-    dl:AddText(P(tx, y + 31), C.mute, u8("Разработчик скрипта"))
-    local link = u8("GitHub: papaGetto222/Arizona_Companion-")
-    dl:AddText(P(tx, y + 55), C.mute, link)
-    local clicked, _, hov = ABOUT.hit("##about_dev_github", tx, y + 53, math.max(1, w - 220), 24)
-    if hov then ABOUT.tip(u8("Открыть репозиторий GitHub")) end
-    if clicked then ABOUT.url(SCRIPT_GITHUB_REPO) end
+    dl:AddText(P(tx, y + 13), 0xFFFFFFFF, u8("papa_Getto"))
+    dl:AddText(P(tx, y + 34), C.mute, u8("Разработчик скрипта"))
+    local status = ABOUT.checkStatus or u8("Нажмите «Проверить обновления»")
+    local statusColor = ABOUT.checkStatusColor or C.mute
+    dl:PushClipRect(P(tx, y + 56), P(x + w - 16, y + h - 4), true)
+    dl:AddText(P(tx, y + 62), statusColor, status)
+    dl:PopClipRect()
     local hasUpdate = newversion ~= "" and ABOUT.verCmp(newversion, scr.version)
     local checking = ABOUT.checking == true
-    local label = hasUpdate and u8("Обновить до v" .. newversion) or (checking and u8("Проверяю...") or u8("Проверить"))
+    local label = hasUpdate and u8("Обновить до v" .. newversion) or (checking and u8("Проверяю...") or u8("Проверить обновления"))
     local icon = hasUpdate and fa.ICON_DOWNLOAD or fa.ICON_REFRESH
-    if WK.button(dl, "##about_dev_update", x + w - 196, y + 25, 180, 38, label, icon, hasUpdate and C.gold or acc, true, checking and not hasUpdate) then
+    if WK.button(dl, "##about_dev_update", x + w - 230, y + 24, 214, 38, label, icon, hasUpdate and C.gold or acc, true, checking and not hasUpdate) then
         if hasUpdate then updateScript()
         else ABOUT.checkAt = os.clock(); updateCheck() end
     end
+    return h
+end
+function ABOUT.githubButton(dl, x, y, w)
+    local P, C = imgui.ImVec2, PD.C
+    local bg, brd, acc = homeCardColors()
+    local h = 58
+    local bw = math.min(w, 238)
+    rhCardBox(dl, x, y, bw, h, bg, brd, 12)
+    rhIconBadge(dl, x + 28, y + h / 2, 16, fa.ICON_COMMENT, acc, bg, 0)
+    dl:AddText(P(x + 54, y + 10), 0xFFFFFFFF, u8("GitHub"))
+    dl:AddText(P(x + 54, y + 32), C.mute, u8("Файлы и версии"))
+    local clicked, _, hov = ABOUT.hit("##about_github_button", x, y, bw, h)
+    if hov then ABOUT.tip(u8("Открыть репозиторий GitHub")) end
+    if clicked then ABOUT.url(SCRIPT_GITHUB_REPO) end
     return h
 end
 function ABOUT.changelog(dl, x, y, w)
@@ -21094,7 +21108,8 @@ function drawAboutTab()
     imgui.Dummy(imgui.ImVec2(1, 2))
     local pos = imgui.GetCursorScreenPos()
     local x, cy = pos.x, pos.y
-    cy = cy + ABOUT.dev(dl, x, cy, w) + 12
+    cy = cy + ABOUT.dev(dl, x, cy, w) + 10
+    cy = cy + ABOUT.githubButton(dl, x, cy, w) + 12
     cy = cy + ABOUT.changelog(dl, x, cy, w)
     imgui.SetCursorScreenPos(imgui.ImVec2(x, cy))
     imgui.Dummy(imgui.ImVec2(w, 10))
@@ -28902,6 +28917,8 @@ function checkAndInstallResources()
 end
 function updateCheck()
     ABOUT.checking = true
+    ABOUT.checkStatus = u8("Проверяю версию на GitHub...")
+    ABOUT.checkStatusColor = PD.C.mute
     local stamp = os.time()
     local metaUrl = SCRIPT_GITHUB_RAW .. "/info.upd?t=" .. stamp
     local sourceUrl = SCRIPT_GITHUB_RAW .. "/Arizona_Companion.lua?t=" .. stamp
@@ -28941,20 +28958,30 @@ function updateCheck()
                     newversion = remoteVersion
                     newdate = remoteDate or ""
                     if ABOUT.verCmp(remoteVersion, scr.version) then
+                        ABOUT.checkStatus = u8("Доступно обновление v" .. remoteVersion)
+                        ABOUT.checkStatusColor = PD.C.gold
                         sampAddChatMessage(SCRIPT_PREFIX .. "Доступна версия v" .. newversion .. " из GitHub!", SCRIPT_COLOR)
                         sampAddChatMessage(SCRIPT_PREFIX .. "Откройте /rh -> О скрипте -> Обновить до v" .. newversion, SCRIPT_COLOR)
                     elseif remoteVersion == scr.version then
+                        ABOUT.checkStatus = u8("Актуальная версия v" .. scr.version)
+                        ABOUT.checkStatusColor = PD.C.green
                         sampAddChatMessage(SCRIPT_PREFIX .. "У вас актуальная версия v" .. scr.version, SCRIPT_COLOR)
                     else
+                        ABOUT.checkStatus = u8("На GitHub v" .. remoteVersion .. "; установлена v" .. scr.version)
+                        ABOUT.checkStatusColor = PD.C.green
                         sampAddChatMessage(SCRIPT_PREFIX .. "На GitHub пока лежит v" .. remoteVersion .. "; установлена более новая v" .. scr.version .. ".", SCRIPT_COLOR)
                     end
                 else
                     newversion = ""
+                    ABOUT.checkStatus = u8("Не удалось прочитать версию из GitHub")
+                    ABOUT.checkStatusColor = PD.C.gold
                     sampAddChatMessage(SCRIPT_PREFIX .. "Не удалось прочитать версию из GitHub.", SCRIPT_COLOR)
                 end
                 return
             elseif status == "canceled" or (os.time() - startTime > 25) then
                 ABOUT.checking = false
+                ABOUT.checkStatus = u8("Проверка GitHub не завершилась")
+                ABOUT.checkStatusColor = PD.C.gold
                 return
             end
             wait(0)
