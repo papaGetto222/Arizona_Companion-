@@ -10822,7 +10822,7 @@ function initAfterSpawn()
     if not inventoryCache[5996] then
         inventoryCache[5996] = {}
     end
-    sampAddChatMessage(string.format(SCRIPT_PREFIX.."ResHelper загружен! /rh - меню. Версия: %s", scr.version), SCRIPT_COLOR)
+    sampAddChatMessage(string.format(SCRIPT_PREFIX.."Arizona Companion загружен! /rh - меню. Версия: %s", scr.version), SCRIPT_COLOR)
     if settings.talonAutoScanEnabled or settings.cryptoAutoScanEnabled then
         lua_thread.create(function()
             wait(500)
@@ -20899,28 +20899,6 @@ function ABOUT.versions()
     end
     return ABOUT.list
 end
-function ABOUT.repoCard(dl, x, y, w)
-    local P, C = imgui.ImVec2, PD.C
-    local bg, brd, acc = homeCardColors()
-    local h = 74
-    local clickW = w - 212
-    local clicked, a, hov = ABOUT.hit("##about_github_link", x, y, clickW, h)
-    rhCardBox(dl, x, y, w, h, rhLerpColor(bg, 0xFFFFFFFF, 0.04 * a), rhLerpColor(brd, acc, 0.6 * a), 12)
-    rhIconBadge(dl, x + 34, y + h / 2, 18, fa.ICON_COMMENT, acc, bg, a)
-    dl:AddText(P(x + 64, y + 15), 0xFFFFFFFF, u8("GitHub репозиторий"))
-    dl:AddText(P(x + 64, y + 40), C.mute, u8("papaGetto222/Arizona_Companion-"))
-    if hov then ABOUT.tip(u8("Открыть исходный код и новые версии")) end
-    if clicked then ABOUT.url(SCRIPT_GITHUB_REPO) end
-    local hasUpdate = newversion ~= "" and ABOUT.verCmp(newversion, scr.version)
-    local checking = ABOUT.checking == true
-    local label = hasUpdate and u8("Обновить до v" .. newversion) or (checking and u8("Проверяю...") or u8("Проверить"))
-    local icon = hasUpdate and fa.ICON_DOWNLOAD or fa.ICON_REFRESH
-    if WK.button(dl, "##about_github_update", x + w - 196, y + 18, 180, 38, label, icon, hasUpdate and C.gold or acc, true, checking and not hasUpdate) then
-        if hasUpdate then updateScript()
-        else ABOUT.checkAt = os.clock(); updateCheck() end
-    end
-    return h
-end
 function ABOUT.hero(dl, x, y, w)
     local P, C = imgui.ImVec2, PD.C
     local bg, brd, acc = homeCardColors()
@@ -20976,13 +20954,25 @@ end
 function ABOUT.dev(dl, x, y, w)
     local P, C = imgui.ImVec2, PD.C
     local bg, brd, acc = homeCardColors()
-    local h = 72
-    local _, a = ABOUT.hit("##about_dev", x, y, w, h)
-    rhCardBox(dl, x, y, w, h, rhLerpColor(bg, 0xFFFFFFFF, 0.03 * a), rhLerpColor(brd, acc, 0.6 * a), 12)
-    rhIconBadge(dl, x + 38, y + h / 2, 21, fa.ICON_USER, acc, bg, a)
+    local h = 88
+    rhCardBox(dl, x, y, w, h, bg, brd, 12)
+    rhIconBadge(dl, x + 38, y + h / 2, 21, fa.ICON_USER, acc, bg, 0)
     local tx = x + 76
-    dl:AddText(P(tx, y + 15), 0xFFFFFFFF, u8("papa_Getto"))
-    dl:AddText(P(tx, y + 41), C.mute, u8("Разработчик скрипта"))
+    dl:AddText(P(tx, y + 10), 0xFFFFFFFF, u8("papa_Getto"))
+    dl:AddText(P(tx, y + 31), C.mute, u8("Разработчик скрипта"))
+    local link = u8("GitHub: papaGetto222/Arizona_Companion-")
+    dl:AddText(P(tx, y + 55), C.mute, link)
+    local clicked, _, hov = ABOUT.hit("##about_dev_github", tx, y + 53, math.max(1, w - 220), 24)
+    if hov then ABOUT.tip(u8("Открыть репозиторий GitHub")) end
+    if clicked then ABOUT.url(SCRIPT_GITHUB_REPO) end
+    local hasUpdate = newversion ~= "" and ABOUT.verCmp(newversion, scr.version)
+    local checking = ABOUT.checking == true
+    local label = hasUpdate and u8("Обновить до v" .. newversion) or (checking and u8("Проверяю...") or u8("Проверить"))
+    local icon = hasUpdate and fa.ICON_DOWNLOAD or fa.ICON_REFRESH
+    if WK.button(dl, "##about_dev_update", x + w - 196, y + 25, 180, 38, label, icon, hasUpdate and C.gold or acc, true, checking and not hasUpdate) then
+        if hasUpdate then updateScript()
+        else ABOUT.checkAt = os.clock(); updateCheck() end
+    end
     return h
 end
 function ABOUT.changelog(dl, x, y, w)
@@ -21105,7 +21095,6 @@ function drawAboutTab()
     local pos = imgui.GetCursorScreenPos()
     local x, cy = pos.x, pos.y
     cy = cy + ABOUT.dev(dl, x, cy, w) + 12
-    cy = cy + ABOUT.repoCard(dl, x, cy, w) + 12
     cy = cy + ABOUT.changelog(dl, x, cy, w)
     imgui.SetCursorScreenPos(imgui.ImVec2(x, cy))
     imgui.Dummy(imgui.ImVec2(w, 10))
