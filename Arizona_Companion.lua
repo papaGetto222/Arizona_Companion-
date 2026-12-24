@@ -11181,6 +11181,7 @@ if not achievementUpdateTime or os.time() - achievementUpdateTime >= 60 then
             if not okAnn then print("ResHelper: downloadAnnouncements error: " .. tostring(errAnn)) end
         end
         processMenuToggle()
+        if mainWin.v and not imgui.ShowCursor then imgui.ShowCursor = true end
         if not mainWin.v and not devImportantCurrent and not notifHistoryPopupOpen and imgui.ShowCursor then imgui.ShowCursor = false end
         if not sampIsChatInputActive() and not sampIsDialogActive() then binderStart() end
         local now = os.time()
@@ -11712,6 +11713,7 @@ function rhRentHudLoad()
     local ok, data = pcall(decodeJson, raw)
     if ok and type(data) == "table" and type(data.records) == "table" then
         RH_RENT_HUD.records = data.records
+        RH_RENT_HUD.cache = nil
     end
 end
 function rhRentHudCapture(cleanText)
@@ -11737,8 +11739,15 @@ function rhRentHudCapture(cleanText)
         if durationUnit:find("д", 1, true) or durationUnit:find("сут", 1, true) then hours = hours * 24
         elseif durationUnit:find("мин", 1, true) then hours = hours / 60 end
     end
-    local amountRaw = cleanText:match("за%s+[%$]?([%d%s%.,]+)")
+    local amountRaw = cleanText:match("за%s+[%$]?([%d%s%.,]+)%s*%$")
         or cleanText:match("стоимость%s*[:%-]?%s*([%d%s%.,]+)")
+    if not amountRaw then
+        local candidate, following = cleanText:match("за%s+([%d%s%.,]+)%s+(%S+)")
+        local unit = following and cp1251Lower(following) or ""
+        local isTimeUnit = unit:find("час", 1, true) or unit:find("д", 1, true)
+            or unit:find("сут", 1, true) or unit:find("мин", 1, true)
+        if candidate and not isTimeUnit then amountRaw = candidate end
+    end
     local amount = amountRaw and tonumber((amountRaw:gsub("%D", ""))) or nil
     local itemId = tonumber(cleanText:match(":item(%d+):"))
     if not itemName and itemId and itemsDB then
@@ -11760,6 +11769,7 @@ function rhRentHudCapture(cleanText)
     local rec = {direction = "borrowed", name = itemName, itemId = itemId, amount = amount,
         durationHours = hours, startedAt = startedAt, untilTs = startedAt + math.floor(hours * 3600)}
     table.insert(RH_RENT_HUD.records, 1, rec)
+    RH_RENT_HUD.cache = nil
     while #RH_RENT_HUD.records > 100 do table.remove(RH_RENT_HUD.records) end
     rhRentHudSave()
 end
@@ -11777,6 +11787,9 @@ function rhRentHudDuration(hours)
 end
 function rhRentHudRows()
     local now = os.time()
+    local invVer = RH_INV and RH_INV.ver or 0
+    local cached = RH_RENT_HUD.cache
+    if cached and cached.at == now and cached.invVer == invVer then return cached.rows end
     local rows, usedSlots = {}, {}
     for _, rec in ipairs(RH_RENT_HUD.records or {}) do
         local untilTs = tonumber(rec.untilTs)
@@ -11825,6 +11838,7 @@ function rhRentHudRows()
         end
     end
     table.sort(rows, function(a, b) return a.untilTs < b.untilTs end)
+    RH_RENT_HUD.cache = {at = now, invVer = invVer, rows = rows}
     return rows
 end
 function rhRentHudCaptureFromMessage(text)
@@ -12071,6 +12085,7 @@ function rhGuardSave(nick, amount, name)
     return true
 end
 function hook.onServerMessage(color, text)
+    pcall(rhRentHudCaptureFromMessage, text)
     pcall(rhHandOnServer, text)
     pcall(rhOaChat, text)
     if rhNickOnMessage(text) then return false end
@@ -12079,7 +12094,6 @@ function hook.onServerMessage(color, text)
     pcall(rhAutoInviteAccept, text)
     local ok, err = pcall(function()
         if not text then return end
-        pcall(rhRentHudCaptureFromMessage, text)
         local adCdHit = false
         if text:find("Тел: :call", 1, true) then
             local _, myId = sampGetPlayerIdByCharHandle(PLAYER_PED)
@@ -19073,14 +19087,20 @@ function rhRentBorrowDraw()
     rhCardBox(dl, x, y, w, h, bg, brd, 14)
     rhIconBadge(dl, x + 30, y + 30, 14, fa.ICON_SHOPPING_CART, acc, bg, 0)
     dl:AddText(P(x + 56, y + 13), 0xFFFFFFFF, u8("Взятые в аренду предметы"))
-    dl:AddText(P(x + 56, y + 33), PD.C.mute, u8("Сумма окупаемости, срок и остаток аренды"))
-    if WK.button(dl, "##borrow_rent_hud_toggle", x + w - 136, y + 13, 122, 28,
+    dl:AddText(P(x + 56, y + 33), PD.C.mute, u8("Сумма аренды, время и остаток до возврата"))
+    local syncing = RH_INV.sync ~= nil
+    if WK.button(dl, "##borrow_rent_refresh", x + w - 224, y + 13, 96, 28,
+        syncing and u8("Сканирую...") or u8("Обновить"), fa.ICON_REFRESH, acc, false, syncing) then
+        rhInvSyncStart()
+    end
+    if WK.button(dl, "##borrow_rent_hud_toggle", x + w - 120, y + 13, 106, 28,
         settings.rentHudEnabled and u8("HUD: Вкл") or u8("HUD: Выкл"), fa.ICON_DESKTOP, acc, settings.rentHudEnabled) then
         settings.rentHudEnabled = not settings.rentHudEnabled
         saveConfig()
     end
     if #rows == 0 then
-        dl:AddText(P(x + 16, y + 78), PD.C.mute, u8("Активные аренды появятся после обновления инвентаря или подтверждения аренды"))
+        dl:AddText(P(x + 16, y + 78), PD.C.mute, u8("Нажми «Обновить», чтобы проверить арендованные предметы"))
+        dl:AddText(P(x + 16, y + 99), PD.C.dim, u8("После распознавания здесь появятся сумма и время аренды"))
     else
         for i = 1, shown do
             local row = rows[i]
@@ -19088,8 +19108,8 @@ function rhRentBorrowDraw()
             if i > 1 then dl:AddLine(P(x + 14, ry - 4), P(x + w - 14, ry - 4), rhAlpha(0xFFFFFFFF, 0.05), 1.0) end
             dl:AddText(P(x + 16, ry), 0xFFFFFFFF, rhFitText(u8(row.name or "Предмет"), w - 32))
             local price = row.amount and (formatNumber(row.amount) .. "$") or u8("не распознана")
-            local term = row.durationHours and u8(rhRentHudDuration(row.durationHours)) or u8("не распознан")
-            dl:AddText(P(x + 16, ry + 20), PD.C.mute, u8("Нужно отбить: ") .. price .. u8("  |  Срок: ") .. term)
+            local term = row.durationHours and u8(rhRentHudDuration(row.durationHours)) or u8("не распознано")
+            dl:AddText(P(x + 16, ry + 20), PD.C.mute, u8("Сумма: ") .. price .. u8("  |  Время: ") .. term)
             dl:AddText(P(x + 16, ry + 38), 0xFF3D8AFF, u8("Осталось: ") .. u8(rhRentLeft(row.untilTs)))
         end
         if #rows > shown then dl:AddText(P(x + 16, y + h - 24), PD.C.dim, u8("И ещё: ") .. tostring(#rows - shown)) end
@@ -19101,6 +19121,12 @@ function drawRentTab()
     RH_HR.section = RH_HR.section or 0
     local clicked = SegmentedTabs("rentseg", {u8("Статистика"), u8("Сдать в аренду"), u8("Взял в аренду")}, RH_HR.section)
     if clicked then RH_HR.section = clicked end
+    if RH_HR.section == 2 and not RH_HR.borrowAutoSyncAttempted and isSampAvailable() and sampIsLocalPlayerSpawned()
+        and not sampIsChatInputActive() and not sampIsDialogActive() and not RH_INV.sync and not scanState.active
+        and not (rhHandBusy and rhHandBusy()) and not (RH_SET and RH_SET.active) then
+        RH_HR.borrowAutoSyncAttempted = true
+        rhInvSyncStart()
+    end
     imgui.Spacing(); imgui.Separator(); imgui.Spacing()
     if RH_HR.section == 0 then RI.draw("rent")
     elseif RH_HR.section == 1 then rhHandDraw()
@@ -21477,7 +21503,7 @@ function drawRentHudOverlay()
     local rows = rhRentHudRows()
     if #rows == 0 then
         imgui.TextColored(imgui.ImVec4(0.65, 0.65, 0.65, 1), u8("Нет активных аренд"))
-        imgui.Text(u8("Данные появятся после подтверждения аренды"))
+        imgui.Text(u8("Обнови инвентарь во вкладке «Взял в аренду»"))
     else
         local shown = math.min(#rows, 3)
         for i = 1, shown do
@@ -21486,7 +21512,7 @@ function drawRentHudOverlay()
             imgui.Text(rhFitText(name, cfg.w - 24))
             local price = row.amount and (formatNumber(row.amount) .. "$") or u8("—")
             local term = row.durationHours and rhRentHudDuration(row.durationHours) or "—"
-            imgui.Text(u8("Нужно отбить: ") .. price .. u8("  |  Срок: ") .. u8(term))
+            imgui.Text(u8("Сумма: ") .. price .. u8("  |  Время: ") .. u8(term))
             local left = rhRentLeft(row.untilTs)
             local leftCol = row.untilTs - os.time() <= 3600 and imgui.ImVec4(1, 0.45, 0.35, 1) or imgui.ImVec4(0.35, 0.8, 1, 1)
             imgui.TextColored(leftCol, u8("Осталось: ") .. u8(left))
